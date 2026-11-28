@@ -1,0 +1,16 @@
+ComfyUI-YogurtNodes-KandinskySR
+
+The native Kandinsky-ImageSR-2.0 integration was developed with reference to:
+  https://github.com/kandinskylab/kandinsky-image-sr (MIT)
+  https://huggingface.co/kandinskylab/Kandinsky-ImageSR-2.0 (MIT; bundled VAE Apache-2.0)
+  https://github.com/huggingface/diffusers (Apache-2.0)
+
+Kandinsky ImageSR reference implementation:
+Copyright (c) 2026 kandinskylab
+
+The baked transformer block, creativity timestep table, tile overlap, boundary-aware
+Hanning blending and replicate padding follow the reference pipeline. Transformer
+layers reuse ComfyUI's native Kandinsky 5 modules; the FLUX.1 VAE runs through
+ComfyUI's native VAE.
+
+No third-party model weights are redistributed by this package.
