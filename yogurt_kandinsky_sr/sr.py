@@ -11,11 +11,12 @@ import comfy.sd
 import comfy.utils
 
 from .model import KandinskyImageSR
-from .model_paths import model_directory, read_json, shard_names
+from .model_paths import TRANSFORMER, model_directory, read_json
 
 
 # Official calibrated one-step flow times per creativity level; level 4 is the default.
 CREATIVITY_TIMESTEPS = {
+    1: (0.005, 0.015, 0.025, 0.035, 0.05, 0.07, 0.086, 0.10, 0.118),
     2: (0.07, 0.086, 0.118, 0.134, 0.15, 0.18, 0.21, 0.27, 0.30),
     4: (0.17, 0.1885, 0.207, 0.2255, 0.244, 0.278, 0.312, 0.346, 0.38),
 }
@@ -44,12 +45,12 @@ def compute_dtype(choice, device):
 def load(model_name, precision="auto", download_if_missing=False):
     directory = model_directory(model_name, download_if_missing)
     config = read_json(directory / "transformer/config.json")
+    if not config.get("baked_visual_modulation"):
+        raise ValueError(f"{directory} holds the checkpoint from before 2026-11-28. Replace its transformer/ folder with the current single-file checkpoint.")
     device = mm.get_torch_device()
     dtype = compute_dtype(precision, device)
-    state = {}
-    for shard in shard_names(directory):
-        state.update(comfy.utils.load_torch_file(str(directory / "transformer" / shard), safe_load=True))
-    # Modulation layers and baked tables are stored in fp32 and stay there; bf16 weights follow the compute dtype.
+    state = comfy.utils.load_torch_file(str(directory / TRANSFORMER), safe_load=True)
+    # Baked tables keep their stored precision (fp32, bf16 for the modulation table) or better; bf16 weights follow the compute dtype.
     state = {key: value.to(torch.promote_types(value.dtype, dtype)) for key, value in state.items()}
     model = KandinskyImageSR(**{key: config[key] for key in CONFIG_KEYS}, num_timesteps=len(config["baked_timesteps"]),
                              device="meta", dtype=dtype, operations=comfy.ops.manual_cast)
@@ -118,7 +119,8 @@ def upscale(handle, vae, image, upscale_factor=4, creativity=4, tile_batch_size=
         for chunk in chunks:
             mm.throw_exception_if_processing_interrupted()
             tiles = torch.cat([pixels[:, :, tops[r]:tops[r] + lq_tile, lefts[c]:lefts[c] + lq_tile] for r, c in chunk])
-            tiles = F.interpolate(tiles, size=(tile, tile), mode="bicubic", align_corners=False).clamp(0.0, 1.0)
+            if upscale_factor != 1:
+                tiles = F.interpolate(tiles, size=(tile, tile), mode="bicubic", align_corners=False).clamp(0.0, 1.0)
             latents.append(vae.encode(tiles.movedim(1, -1)).float() * LATENT_SCALE)
 
         for index, lq in enumerate(latents):

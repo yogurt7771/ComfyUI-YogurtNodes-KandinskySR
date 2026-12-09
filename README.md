@@ -7,9 +7,9 @@
 | 节点 | 用途与输出 |
 | --- | --- |
 | Yogurt Kandinsky SR Model Loader | 加载 5B transformer 与 FLUX.1 VAE，输出 `YOGURT_KANDINSKY_SR` 和标准 `VAE` |
-| Yogurt Kandinsky SR Upscale | x2 / x4 超分，输入输出均为 `IMAGE`，支持图片批次 |
+| Yogurt Kandinsky SR Upscale | x2 / x4 超分，x1 原尺寸增强，输入输出均为 `IMAGE`，支持图片批次 |
 
-模型无需提示词，单步推理，无需 KSampler。一份权重同时支持 x2 和 x4。
+模型无需提示词，单步推理，无需 KSampler。一份权重同时支持 x1、x2 和 x4。需要官方 2026-11-28 及以后的权重：加入了 x1，并把每个时间步的调制参数预先算好存进权重，transformer 是单个约 7.9 GB 的文件。之前的 3 分片权重不再支持，换成新权重即可。
 
 ## 安装
 
@@ -17,15 +17,14 @@
 
 ## 模型目录与下载
 
-加载器的 `download_if_missing` 默认 `false`，禁止隐式下载。设为 `true` 时仅补齐 `kandinskylab/Kandinsky-ImageSR-2.0` 缺失的推理文件（约 10.4 GB），直接保存到 ComfyUI 模型目录，不使用 Hugging Face 全局缓存。也可手动下载官方仓库，保持原目录结构：
+加载器的 `download_if_missing` 默认 `false`，禁止隐式下载。设为 `true` 时仅补齐 `kandinskylab/Kandinsky-ImageSR-2.0` 缺失的推理文件（约 8.1 GB），直接保存到 ComfyUI 模型目录，不使用 Hugging Face 全局缓存。也可手动下载官方仓库，保持原目录结构：
 
 ```text
 ComfyUI/models/KandinskySR/
 └── Kandinsky-ImageSR-2.0/
     ├── transformer/
     │   ├── config.json
-    │   ├── diffusion_pytorch_model.safetensors.index.json
-    │   └── diffusion_pytorch_model-0000{1,2,3}-of-00003.safetensors
+    │   └── diffusion_pytorch_model.safetensors
     └── vae/
         └── diffusion_pytorch_model.safetensors
 ```
@@ -35,11 +34,11 @@ ComfyUI/models/KandinskySR/
 ## 参数
 
 - `precision`：`auto` 在 GPU 上用 bf16（官方推理精度），CPU 上用 fp32。调制层和预烘焙表按权重保持 fp32。
-- `upscale_factor`：`4` 或 `2`。
-- `creativity`：0–8 档，官方标定的单步流时间。4 为默认（x2 `t=0.15`，x4 `t=0.244`）；数值越小越贴近输入，越大补出越多细节。模型只烘焙了这些时间点，不支持任意 `t`。
+- `upscale_factor`：`4`、`2` 或 `1`。`1` 不改尺寸，只补细节、去压缩痕迹。
+- `creativity`：0–8 档，官方标定的单步流时间。4 为默认（x1 `t=0.05`，x2 `t=0.15`，x4 `t=0.244`）；数值越小越贴近输入，越大补出越多细节。模型只烘焙了这些时间点，不支持任意 `t`。
 - `tile_batch_size`：同时处理的 1024px 输出块数。bf16 下每块约多占 0.25 GB 显存；RTX 4090 上设为 2 时 transformer 吞吐约提升 1.4 倍。
 
-RTX 4090、bf16、默认参数实测：563×622 输入 x2（4 块）约 2.0 s，x4（9 块）约 4.4 s，显存峰值约 12 GB（权重 9.5 GB，其中调制层 2.2 GB 为 fp32）。
+RTX 4090、bf16、默认参数实测（2026-12-09，新权重）：563×622 输入 x1、x2、x4 显存峰值约 9.7 GB（权重 7.4 GiB；旧权重的 fp32 调制层已换成预算好的 bf16 表）。与官方 `kandinsky_image_sr` 管线逐像素对比，x1 / x2 / x4 的 PSNR 为 50.2 / 48.7 / 45.7 dB。
 
 输出按 1024px 分块，块间重叠 25%，用边界感知的 Hanning 窗融合；小于一块的图片先边缘复制补齐，结果再裁回 `输入尺寸 × 倍率`。推理是确定性的，没有随机种子。
 

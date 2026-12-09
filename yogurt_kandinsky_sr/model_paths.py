@@ -8,8 +8,8 @@ from huggingface_hub import hf_hub_download
 
 OFFICIAL_MODEL = "Kandinsky-ImageSR-2.0"
 REPOSITORY = "kandinskylab/Kandinsky-ImageSR-2.0"
-TRANSFORMER_INDEX = "transformer/diffusion_pytorch_model.safetensors.index.json"
-FILES = ("transformer/config.json", TRANSFORMER_INDEX, "vae/diffusion_pytorch_model.safetensors")
+TRANSFORMER = "transformer/diffusion_pytorch_model.safetensors"
+FILES = ("transformer/config.json", TRANSFORMER, "vae/diffusion_pytorch_model.safetensors")
 folder_paths.add_model_folder_path("KandinskySR", os.path.join(folder_paths.models_dir, "KandinskySR"))
 
 
@@ -38,17 +38,13 @@ def model_choices():
     return list(dict.fromkeys(names))
 
 
-def shard_names(directory):
-    return sorted(set(read_json(directory / TRANSFORMER_INDEX)["weight_map"].values()))
-
-
 def complete(directory):
-    return all((directory / name).is_file() for name in FILES) and all((directory / "transformer" / name).is_file() for name in shard_names(directory))
+    return all((directory / name).is_file() for name in FILES)
 
 
 def model_directory(name, download_if_missing=False):
     candidates = [contained_path(root, name) for root in roots()]
-    directory = next((p for p in candidates if (p / TRANSFORMER_INDEX).is_file() and complete(p)), None)
+    directory = next((p for p in candidates if complete(p)), None)
     if directory is not None:
         return directory
     if not download_if_missing:
@@ -59,7 +55,4 @@ def model_directory(name, download_if_missing=False):
     for filename in FILES:
         if not (directory / filename).is_file():
             hf_hub_download(REPOSITORY, filename, local_dir=str(directory), token=False)
-    for shard in shard_names(directory):
-        if not (directory / "transformer" / shard).is_file():
-            hf_hub_download(REPOSITORY, f"transformer/{shard}", local_dir=str(directory), token=False)
     return directory
